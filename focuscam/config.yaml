@@ -1,0 +1,61 @@
+camera:
+  index: 0
+  frame_width: 640
+  frame_height: 480
+  fps: 30
+
+window:
+  seconds: 60
+  target_fps: 30
+  short_seconds: 12
+
+smoothing:
+  ear_alpha: 0.25
+
+ear:
+  threshold: 0.21
+  min_blink_interval_ms: 200
+
+scoring:
+  weights:
+    perclos: 0.4
+    blink_rate: 0.2
+    gaze_stability: 0.2
+    head_stability: 0.1
+    mouth_activity: -0.05
+    posture: -0.05
+  perclos:
+    baseline: 0.22
+    tolerance: 0.35
+    recovery_bias: 0.6
+  smoothing:
+    rise_alpha: 0.25
+    fall_alpha: 0.1
+
+serial:
+  enabled: true
+  port: "/dev/tty.usbserial-1120"
+  baudrate: 115200
+  scale_min: 1
+  scale_max: 10
+  format: ascii
+  min_step: 1
+  min_hold_sec: 1.5
+
+logging:
+  enabled: true
+  interval_sec: 1.0
+  file: logs/session_{timestamp}.csv
+
+ble:
+  enabled: false
+  address: "AA:BB:CC:DD:EE:FF"
+  characteristic_uuid: "0000fff1-0000-1000-8000-00805f9b34fb"
+  send_interval_sec: 1.0
+  scale_min: 1
+  scale_max: 10
+
+calibration:
+  open_median: null
+  closed_median: null
+  updated_at: null

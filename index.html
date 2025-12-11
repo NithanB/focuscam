@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FocusCam 設計ハブ</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <button id="menu-toggle" class="menu-toggle" aria-label="メニューを開閉">
+        ☰
+      </button>
+      <div class="header-text">
+        <h1>FocusCam 設計ハブ</h1>
+        <p>集中度推定システムの設計ドキュメントビューア</p>
+      </div>
+    </header>
+    <div class="layout">
+      <aside id="sidebar" class="sidebar" aria-label="セクション一覧">
+        <div class="sidebar-inner">
+          <div class="search">
+            <label for="search-input" class="visually-hidden">全文検索</label>
+            <input
+              id="search-input"
+              type="search"
+              placeholder="キーワード検索"
+              autocomplete="off"
+            />
+            <button id="clear-search" aria-label="検索条件をクリア">×</button>
+            <span id="search-count" class="search-count"></span>
+          </div>
+          <nav id="toc" class="toc" aria-label="目次"></nav>
+          <section class="doc-meta">
+            <h2>ドキュメント情報</h2>
+            <dl>
+              <dt>ソース</dt>
+              <dd><code>focuscam_readme.md</code></dd>
+              <dt>最終ロード</dt>
+              <dd id="last-loaded">読込中...</dd>
+            </dl>
+            <button id="reload-btn" class="reload-btn">Markdown を再読込</button>
+          </section>
+        </div>
+      </aside>
+      <main class="content-area">
+        <article id="content" class="doc-content">
+          <noscript>
+            <p>
+              このアプリは JavaScript を使用して Markdown をレンダリングします。ブラウザの JavaScript を有効にしてください。
+            </p>
+          </noscript>
+        </article>
+      </main>
+    </div>
+    <button id="scroll-top" class="scroll-top" aria-label="先頭へ戻る">
+      ↑
+    </button>
+    <script src="vendor/marked.min.js"></script>
+    <script src="vendor/purify.min.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

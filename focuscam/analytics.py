@@ -5,8 +5,10 @@ Ported and adapted from Welcome/Tracker/dashboard.py.
 from __future__ import annotations
 
 import pandas as pd
+import sqlite3
 from datetime import datetime
-from typing import Optional
+from pathlib import Path
+from typing import Optional, List
 
 def load_session_data(csv_path: str) -> pd.DataFrame:
     """Load log data from CSV."""
@@ -17,72 +19,205 @@ def load_session_data(csv_path: str) -> pd.DataFrame:
         return df
     except (FileNotFoundError, pd.errors.EmptyDataError):
         return pd.DataFrame()
+# Database path for blocklist rules (same as Smart Tracker)
+TRACKER_DB_PATH = Path(__file__).parent / "tracker_data.db"
+
+
+def load_custom_blocklist() -> List[str]:
+    """Load blocklist rules from the Smart Tracker database."""
+    try:
+        if not TRACKER_DB_PATH.exists():
+            return []
+        conn = sqlite3.connect(str(TRACKER_DB_PATH))
+        words = [
+            row[0].lower() for row in conn.execute("SELECT word FROM blocklist_rules")
+        ]
+        conn.close()
+        return words
+    except Exception:
+        return []
+
 
 def process_data(df: pd.DataFrame) -> pd.DataFrame:
     """Process raw log data to add context and categorization."""
     if df.empty:
         return df
 
+    # Load custom blocklist from Smart Tracker
+    custom_blocklist = load_custom_blocklist()
+
     # Calculate duration per row (approximate based on logging interval, usually 1s)
-    # For more accuracy, we could diff timestamps, but assuming 1s per row is simple for now if interval is constant.
-    # Alternatively, if we trust the logger's interval:
-    df['minutes'] = 1.0 / 60.0 # Each row is roughly 1 second sample
+    df["minutes"] = 1.0 / 60.0  # Each row is roughly 1 second sample
 
     # Create Context column
     df["Context"] = df.apply(_get_real_name, axis=1)
 
-    # Classify Productive vs Distraction
-    df["Category"] = df["Context"].apply(_classify)
-    
+    # Classify Productive vs Distraction (using custom blocklist)
+    df["Category"] = df.apply(
+        lambda row: _classify_with_blocklist(row, custom_blocklist), axis=1
+    )
+
     return df
 
 def _get_real_name(row):
     """Determine the real application or site name from logs."""
     # Handle missing keys gracefully
     app = str(row.get('app_name', '')).lower()
-    
+    window_title = (
+        str(row.get("window_title", "")).lower() if "window_title" in row.index else ""
+    )
+
+    # Combine app and window title for detection
+    combined = f"{app} {window_title}".lower()
+
     # If app_name is empty (old logs), return Unknown
     if not app or app == 'nan':
         return "Unknown"
 
-    # Common Browser Logic
-    if any(browser in app for browser in ['chrome', 'edge', 'firefox', 'opera', 'brave']):
-        # If we had window titles in the log, we would use them here.
-        # Currently focuscam/logger.py doesn't strictly log full window title in 'app_name' 
-        # (it logs whatever window_tracker.py returns, which IS the window title).
-        title = app 
-        
-        if 'youtube' in title: return 'YouTube'
-        if 'chatgpt' in title or 'openai' in title: return 'ChatGPT'
-        if 'whatsapp' in title: return 'WhatsApp Web'
-        if 'google' in title: return 'Google Search'
-        if 'gmail' in title: return 'Gmail'
-        if 'github' in title: return 'GitHub'
-        if 'localhost' in title or '127.0.0.1' in title: return 'Localhost (Dev)'
+    # === DISTRACTION SITES (check first for priority) ===
+    if "facebook" in combined or "fb.com" in combined:
+        return "Facebook"
+    if "instagram" in combined:
+        return "Instagram"
+    if "twitter" in combined or "x.com" in combined:
+        return "Twitter/X"
+    if "tiktok" in combined:
+        return "TikTok"
+    if "netflix" in combined:
+        return "Netflix"
+    if "twitch" in combined:
+        return "Twitch"
+    if "reddit" in combined:
+        return "Reddit"
+    if "hulu" in combined:
+        return "Hulu"
+    if "prime video" in combined or "primevideo" in combined:
+        return "Prime Video"
+    if "disney+" in combined or "disneyplus" in combined:
+        return "Disney+"
+
+    # === PRODUCTIVE SITES ===
+    if "youtube" in combined:
+        return "YouTube"
+    if "chatgpt" in combined or "openai" in combined:
+        return "ChatGPT"
+    if "claude" in combined or "anthropic" in combined:
+        return "Claude AI"
+    if "gemini" in combined:
+        return "Gemini AI"
+    if "whatsapp" in combined:
+        return "WhatsApp Web"
+    if "google" in combined and "docs" in combined:
+        return "Google Docs"
+    if "google" in combined and "sheets" in combined:
+        return "Google Sheets"
+    if "google" in combined:
+        return "Google Search"
+    if "gmail" in combined:
+        return "Gmail"
+    if "github" in combined:
+        return "GitHub"
+    if "gitlab" in combined:
+        return "GitLab"
+    if "stackoverflow" in combined:
+        return "Stack Overflow"
+    if "localhost" in combined or "127.0.0.1" in combined:
+        return "Localhost (Dev)"
+
+    # Common Browser Logic (if no specific site detected)
+    if any(
+        browser in app
+        for browser in ["chrome", "edge", "firefox", "opera", "brave", "msedge"]
+    ):
         return "Web Browsing"
 
     # Desktop Apps
-    if 'code' in app: return 'VS Code'
-    if 'pycharm' in app: return 'PyCharm'
-    if 'spotify' in app: return 'Spotify'
-    if 'discord' in app: return 'Discord'
-    if 'slack' in app: return 'Slack'
-    if 'teams' in app: return 'Microsoft Teams'
-    
+    if "code" in app or "visual studio code" in combined:
+        return "VS Code"
+    if "pycharm" in app:
+        return "PyCharm"
+    if "intellij" in app:
+        return "IntelliJ"
+    if "spotify" in app:
+        return "Spotify"
+    if "discord" in app:
+        return "Discord"
+    if "slack" in app:
+        return "Slack"
+    if "teams" in app:
+        return "Microsoft Teams"
+    if "terminal" in app or "powershell" in app or "cmd" in app:
+        return "Terminal"
+    if "explorer" in app:
+        return "File Explorer"
+
     # Fallback: Capitalize active window title or app name
-    # Using first 20 chars to keep charts clean
-    return app[:20].title()
+    # Using first 25 chars to keep charts clean
+    return app[:25].title()
 
 def _classify(context):
     """Classify context as Productive or Distraction."""
     distractions = [
-        'YouTube', 'Netflix', 'Spotify', 'WhatsApp Web', 
-        'Instagram', 'Twitter', 'Facebook', 'Discord', 
-        'TikTok', 'Hulu', 'Prime Video'
+        "YouTube",
+        "Netflix",
+        "Spotify",
+        "WhatsApp Web",
+        "Instagram",
+        "Twitter/X",
+        "Facebook",
+        "Discord",
+        "TikTok",
+        "Hulu",
+        "Prime Video",
+        "Disney+",
+        "Twitch",
+        "Reddit",
     ]
     if context in distractions:
         return "Distraction"
     return "Productive"
+
+
+def _classify_with_blocklist(row, custom_blocklist: List[str]):
+    """Classify context using both built-in distractions and custom blocklist rules."""
+    context = row.get("Context", "")
+
+    # Check built-in distractions first
+    distractions = [
+        "YouTube",
+        "Netflix",
+        "Spotify",
+        "WhatsApp Web",
+        "Instagram",
+        "Twitter/X",
+        "Facebook",
+        "Discord",
+        "TikTok",
+        "Hulu",
+        "Prime Video",
+        "Disney+",
+        "Twitch",
+        "Reddit",
+    ]
+    if context in distractions:
+        return "Distraction"
+
+    # Check custom blocklist rules against app_name and window_title
+    if custom_blocklist:
+        app_name = str(row.get("app_name", "")).lower()
+        window_title = (
+            str(row.get("window_title", "")).lower()
+            if "window_title" in row.index
+            else ""
+        )
+        combined = f"{app_name} {window_title} {context}".lower()
+
+        for blocked_word in custom_blocklist:
+            if blocked_word in combined:
+                return "Distraction"
+
+    return "Productive"
+
 
 def compute_app_stats(df: pd.DataFrame) -> pd.DataFrame:
     """
